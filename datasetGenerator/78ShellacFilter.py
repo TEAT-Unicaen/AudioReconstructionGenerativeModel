@@ -6,39 +6,56 @@ from scipy import signal
 
 
 def LoadAndApplyRealNoise(noise_folder, target_length, target_sr):
-    """Selectionne a noise file and paste it over the audio, by adapting it to the target sample rate and extracting a segment of length `target_length`."""
+    """Selects and concatenates random noise segments from a folder to create a continuous noise signal of the desired length, applying crossfade to avoid abrupt transitions."""
+
+    # Load all WAV files from the specified noise folder
     noise_files = glob.glob(os.path.join(noise_folder, "*.wav"))
     if not noise_files:
-        raise FileNotFoundError(
-            f"No WAV files found in : {noise_folder}"
-        )
+        raise FileNotFoundError(f"No WAV files found in : {noise_folder}")
 
-    chosen_file = np.random.choice(noise_files)
-    noise, sr = sf.read(chosen_file)
+    # Set the crossfade length in samples (50 ms)
+    crossfade_len = int(0.05 * target_sr) 
+    assembled = np.array([], dtype=np.float32)
 
-    # Convert to mono if necessary
-    if noise.ndim > 1:
-        noise = np.mean(noise, axis=1)
+    # Keep concatenating random noise segments until the assembled signal reaches the target length
+    while len(assembled) < target_length:
+        chosen_file = np.random.choice(noise_files)
+        noise, sr = sf.read(chosen_file)
 
-    # Resample to target sample rate
-    if sr != target_sr:
-        num_samples = int(len(noise) * target_sr / sr)
-        noise = signal.resample(noise, num_samples)
+        if noise.ndim > 1:
+            noise = np.mean(noise, axis=1)
 
-    # Ensure the noise is at least as long as the target length
-    if len(noise) < target_length:
-        repeats = int(np.ceil(target_length / len(noise)))
-        noise = np.tile(noise, repeats)
+        if sr != target_sr:
+            num_samples = int(len(noise) * target_sr / sr)
+            noise = signal.resample(noise, num_samples)
 
-    # Extract a random segment of the desired length
-    max_start = len(noise) - target_length
+        # Data augmentation : invert the noise segment with a 50% probability to increase variability
+        if np.random.rand() < 0.5:
+            noise = noise[::-1]
+
+        # Normalize the noise segment to have a consistent RMS level
+        # (to avoid abrupt changes in volume when concatenating segments)
+        seg_rms = np.sqrt(np.mean(noise**2)) + 1e-8
+        noise = noise / seg_rms
+
+        # Concatenate the new noise segment to the assembled signal with crossfade
+        if len(assembled) == 0:
+            assembled = noise
+        elif len(assembled) > crossfade_len and len(noise) > crossfade_len:
+            fade_out = np.linspace(1.0, 0.0, crossfade_len)
+            fade_in = np.linspace(0.0, 1.0, crossfade_len)
+            overlap = assembled[-crossfade_len:] * fade_out + noise[:crossfade_len] * fade_in
+            assembled = np.concatenate((assembled[:-crossfade_len], overlap, noise[crossfade_len:]))
+        else:
+            assembled = np.concatenate((assembled, noise))
+
+    # Trim the assembled noise to the exact target length
+    max_start = len(assembled) - target_length
     start_idx = np.random.randint(0, max_start + 1) if max_start > 0 else 0
-    noise_segment = noise[start_idx : start_idx + target_length]
+    noise_segment = assembled[start_idx : start_idx + target_length]
 
-    # Normalize the noise segment to have unit RMS
     noise_rms = np.sqrt(np.mean(noise_segment**2)) + 1e-8
     return noise_segment / noise_rms
-
 
 def ApplyWowAndFlutter(audio, sr, wow_freq=1.3, wow_depth=0.001):
     """WoW and flutter simulation (78 RPM = 1.3 Hz) + shimmer."""
