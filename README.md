@@ -1,93 +1,136 @@
-# Audio reconstruction generative model
+# 🎵 Restauration Audio de Disques 78 Tours (Années 1930) — Super-Résolution & Extension de Bande Passante
 
+[![GitLab](https://img.shields.io/badge/GitLab-git.unicaen.fr-FC6D26?logo=gitlab&logoColor=white)](https://git.unicaen.fr)
+[![PyTorch](https://img.shields.io/badge/PyTorch-bf16%20%2F%20fp32-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Hardware](https://img.shields.io/badge/GPU-16Go%20VRAM%20(Blackwell%202.0)-76B900?logo=nvidia&logoColor=white)]()
+[![Sample Rate](https://img.shields.io/badge/Target-48%20kHz%20AudioSR-blue)]()
 
+Ce projet porte sur la **restauration générative d'enregistrements historiques sur disques 78 tours en gomme-laque (shellac)** des années 1930. L'objectif est de passer d'un signal d'archive fortement limité spectralement (coupure nette autour de $3,5\text{ kHz}$ à $8\text{ kHz}$) vers un standard numérique moderne en **48 kHz** (bande passante utile jusqu'à $24\text{ kHz}$), en **synthétisant les harmoniques détruites** tout en préservant l'authenticité musicale.
 
-## Getting started
+---
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+## 📋 Table des Matières
+1. [Problématique & Physique du Support 78T](#-1-problématique--physique-du-support-78t)
+2. [Stratégie d'Apprentissage Hybride (Semi-Supervisé)](#-2-stratégie-dapprentissage-hybride-semi-supervisé)
+3. [Architectures Retenues](#-3-architectures-retenues)
+4. [Datasets & Contraintes Matérielles (16 Go VRAM)](#-4-datasets--contraintes-matérielles-16-go-vram)
+5. [Protocoles d'Évaluation](#-5-protocoles-dévaluation)
+6. [Feuille de Route (Prochaines Étapes)](#-6-feuille-de-route-prochaines-étapes)
+7. [Références Bibliographiques](#-7-références-bibliographiques)
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+---
 
-## Add your files
+## 🔬 1. Problématique & Physique du Support 78T
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+Contrairement à une simple égalisation, les hautes fréquences d'un disque 78 tours ne sont pas seulement atténuées : **elles sont physiquement absentes ou détruites**.
 
+### Évolution des chaînes d'acquisition
+* **Période acoustique (≤ 1925) :** Captation purement mécanique (pavillon $\rightarrow$ membrane mica $\rightarrow$ stylet). Bande passante limitée à **$150\text{ Hz} – 3\,500\text{ Hz}$** avec fortes résonances et chute abrupte ($-40\text{ dB/octave}$).
+* **Période électrique (1925 – 1950) :** Introduction des microphones à condensateur et tubes triodes. Bande passante élargie à **$100\text{ Hz} – 7\,000 / 8\,000\text{ Hz}$**, mais marquée par un creux dans les médiums ($2\text{–}4\text{ kHz}$), des saturations non linéaires et de la distorsion harmonique.
+* **Standard numérique cible :** **$0\text{ Hz} – 24\,000\text{ Hz}$** ($F_s = 48\text{ kHz}$).
+
+### Contraintes physiques du Shellac et décodage spectral
+L'amplitude mécanique du burin obéit à la loi $A(f) = \frac{v}{2\pi f}$ (vitesse constante) :
+* **Graves ($f \to 0$) :** Excursion excessive risquant de percer la paroi du sillon (*cross-talk*), imposant une atténuation préalable (*Turnover frequency*).
+* **Aigus ($f$ élevé) :** Amplitude microscopique ($< 1\ \mu\text{m}$), noyée sous la granularité minérale de la gomme-laque (*surface noise* rose/brun).
+* **Inner-Groove Distortion :** La vitesse linéaire chute de $1,18\text{ m/s}$ (extérieur) à $0,45\text{ m/s}$ (centre), provoquant une perte progressive des aigus en fin de face.
+* **Absence de norme RIAA (pré-1954) :** Chaque label utilisait ses propres courbes d'égalisation (RCA Victor, Columbia, HMV/EMI, Decca).
+
+| Bande Fréquentielle | Caractéristique sur un 78T des années 1930 | Action Requise |
+| :--- | :--- | :--- |
+| **$0\text{ Hz} – 80\text{ Hz}$** | Bruit moteur (*rumble*), ronflement secteur ($50/60\text{ Hz}$) | Filtrage / Nettoyage |
+| **$80\text{ Hz} – 3\,500\text{ Hz}$** | Zone utile principale (voix et fondamentales) | Débruitage & Dé-cliquage |
+| **$3\,500\text{ Hz} – 7\,000\text{ Hz}$** | Atténuation sévère ($-12$ à $-36\text{ dB/oct}$), signal noyé | Restauration / Égalisation aveugle |
+| **$> 7\,000\text{ Hz}$** | **Zone morte** (bruit de surface pur, aucune information) | **Génération / Synthèse d'harmoniques** |
+
+> **⚠️ Vigilance terminologique sur la Phase :** Dans ce projet, on distingue strictement la **phase spectrale intra-canal** (alignement temporel des composantes sinusoïdales garantissant la netteté des transitoires et l'absence de son métallique) de la **phase inter-canaux** (spatialisation stéréo, non pertinente sur des sources monophoniques d'origine).
+
+---
+
+## 🔄 2. Stratégie d'Apprentissage Hybride (Semi-Supervisé)
+
+L'entraînement repose sur une approche **semi-supervisée** combinant deux sources de données afin d'éviter le biais de domaine entre le synthétique et le réel :
+
+1. **Paires synthétiques $(x_{\text{sim}}, y_{\text{clean}})$ :** À partir de pistes modernes non compressées (48 kHz), on applique un pipeline réaliste de dégradation physique (filtrage passe-bas, simulation des courbes pré-RIAA, distorsion harmonique de tubes, *inner-groove distortion*, clics/pops et **ajout indispensable de *surface noise* résiduel**).
+2. **Archives réelles non appariées $(x_{\text{real}})$ :** Intégration directe de véritables numérisations 78T issues de *The Great 78 Project* (sans vérité terrain $y$) pour forcer le modèle à généraliser sur la texture réelle du shellac.
+
+**Pipeline de traitement :**
+```text
+[Archive 78T Brute] ──► (1) Débruitage & Dé-cliquage ──► (2) Extension de Bande Passante (BWE) ──► [Audio Restauré 48 kHz]
 ```
-cd existing_repo
-git remote add origin https://git.unicaen.fr/henry223/audio-reconstruction-generative-model.git
-git branch -M main
-git push -uf origin main
-```
+*Note : Le débruitage préalable est obligatoire pour éviter que les craquements impulsifs ne soient interprétés comme des transitoires musicales et amplifiés dans les aigus.*
 
-## Integrate with your tools
+---
 
-* [Set up project integrations](https://git.unicaen.fr/henry223/audio-reconstruction-generative-model/-/settings/integrations)
+## 🧠 3. Architectures Retenues
 
-## Collaborate with your team
+Les **LLM audio** (basés sur des codecs discrets type EnCodec/DAC) ont été **écartés** en raison de la destruction des correspondances harmoniques fines (hallucinations) et de leur coût prohibitif en VRAM.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+Deux familles d'architectures convolutives et spectrales sont explorées :
 
-## Test and Deploy
+### A. Diffusion Inconditionnelle en Domaine CQT (`CQTdiff` / `BABE-2`)
+* **Principe :** U-Net convolutif opérant sur une Transformée à Q Constant (*CQT*), dont l'échelle logarithmique aligne naturellement les harmoniques musicales.
+* **Avantage :** Résolution inverse aveugle (*Blind Bandwidth Extension*) estimant conjointement la réponse du filtre historique et les hautes fréquences manquantes, sans texture métallique.
 
-Use the built-in continuous integration in GitLab.
+### B. Prédiction Spectrale Directe Double-Branche (`AP-BWE` / `Vocos` / `LavaSR`)
+* **Principe :** Deux branches **ConvNeXt** prédisent en parallèle le spectre d'amplitude et le spectre de phase haute fréquence dans l'espace STFT, couplées à des discriminateurs GAN multi-résolution et reconstruites via une **iSTFT analytique** (sans convolutions transposées 1D coûteuses).
+* **Avantage :** Vitesse d'inférence extrêmement élevée et très faible empreinte mémoire ($\approx 500\text{ Mo}$ VRAM pour *LavaSR*), idéal pour l'intégration dans une boucle semi-supervisée.
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+---
 
-***
+## 💻 4. Datasets & Contraintes Matérielles (16 Go VRAM)
 
-# Editing this README
+### Corpus de données
+* **[The Great 78 Project](https://great78.archive.org/) :** ~180 000 disques 78 tours numérisés (archives brutes et restaurations d'ingénieurs).
+* **[MUSDB18-HQ](https://zenodo.org/records/3338373) :** Pistes musicales modernes non compressées ($44,1 / 48\text{ kHz}$) servant de base propre pour la génération de paires synthétiques.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+### Optimisations VRAM (GPU Blackwell 2.0 — 16 Go)
+Pour maintenir l'entraînement dans l'enveloppe des 16 Go de VRAM sans dégradation numérique :
+* **Optimiseur 8-bit :** Utilisation systématique de `bnb.optim.AdamW8bit` ($-75\%$ de mémoire d'état par rapport à `AdamW` standard).
+* **Précision mixte `bf16` :** Exploitation des Tensor Cores de l'architecture Blackwell pour les couches convolutives.
+* **Protection `fp32` critique :** Encapsulation stricte des opérations `torch.stft`, `torch.istft`, `CQT` et des fonctions de perte dans `torch.amp.autocast(enabled=False)` afin d'éviter les erreurs d'arrondi de mantisse du `bf16` sur la phase.
 
-## Suggestions for a good README
+---
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+## 📊 5. Protocoles d'Évaluation
 
-## Name
-Choose a self-explaining name for your project.
+### 1. Évaluation Supervisée (avec vérité terrain sur données dégradées synthétiquement)
+* **LSD ($\text{LSD}_{\text{HF}}$ et $\text{LSD}_{\text{FULL}}$) :** *Log-Spectral Distance* (en dB) mesurant l'erreur quadratique moyenne sur les fréquences générées ($> f_c$) et sur l'ensemble du spectre ($0\text{–}24\text{ kHz}$).
+* **Convergence Spectrale & Erreur de Phase :** Pertes STFT multi-résolution et distance de phase instantanée.
+* **Métriques Psychoacoustiques (`ViSQOL`, `CDPAM`) :** Évaluation perceptuelle sur échelles Bark/Mel pour détecter tout timbre sourd ou métallique.
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+### 2. Évaluation Sans Vérité Terrain (sur véritables disques 78T des années 1930)
+* **FAD (`CLAP` / `OpenL3` à 48 kHz) :** *Fréchet Audio Distance* mesurant la distance de Wasserstein-2 entre la distribution des embeddings d'archives restaurées et celle d'un corpus moderne haute résolution (remplace VGGish limité à 16 kHz).
+* **Continuité de la pente spectrale :** Vérification de l'absence de décrochage énergétique (« marche d'escalier ») à la frontière de coupure ($3,5\text{ kHz}$ ou $7\text{–}8\text{ kHz}$).
+* **Platitude Spectrale Haute Fréquence (`SFM`) :** Rapport entre moyenne géométrique et arithmétique du spectre généré pour contrôler le caractère tonal versus bruit blanc/artefacts métalliques.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+---
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+## 🚀 6. Feuille de Route (Prochaines Étapes)
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+- [ ] **Pipeline de Synthétisation Réaliste :** Implémenter le générateur de dégradations 78T sur `MUSDB18-HQ` (filtres pré-RIAA variables, saturation triodes, pleurage/scintillement, clics et **injection calibrée de *surface noise* résiduel** post-débruitage).
+- [ ] **Architecture Semi-Supervisée :** Concevoir et entraîner un modèle hybride exploitant conjointement les paires supervisées $(x_{\text{sim}}, y_{\text{clean}})$ et les archives réelles non appariées $(x_{\text{real}})$ (via discriminateurs spectraux multi-échelle / apprentissage adversarial ou diffusion conditionnelle).
+- [ ] **Intégration Débruitage Amont :** Coupler le U-Net de débruitage historique (`denoising-historical-recordings`) en pré-traitement du pipeline d'inférence.
+- [ ] **Benchmark & Évaluation :** Comparer les rendus sur un panel de disques 78T via FAD-48kHz (`CLAP`), continuité spectrale et tests d'écoute.
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+---
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+## 📚 7. Références Bibliographiques
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+### Modèles & Architectures Audio
+* **CQTdiff (2023) :** Moliner et al., *Solving Audio Inverse Problems with a Diffusion Model* — [arXiv:2210.15228](https://arxiv.org/abs/2210.15228) | [GitHub](https://github.com/eloimoliner/CQTdiff)
+* **BABE-2 (2024) :** Moliner et al., *A Diffusion-Based Generative Equalizer for Music Restoration* — [arXiv:2403.18636](https://arxiv.org/abs/2403.18636) | [GitHub](https://github.com/eloimoliner/BABE2-music-restoration)
+* **Denoising Historical Recordings (2022) :** Moliner & Välimäki, *A Two-Stage U-Net for High-Fidelity Denoising of Historical Recordings* — [arXiv:2202.08702](https://arxiv.org/abs/2202.08702) | [GitHub](https://github.com/eloimoliner/denoising-historical-recordings)
+* **CQT PyTorch :** Implémentation GPU inversible — [GitHub](https://github.com/eloimoliner/CQT_pytorch)
+* **AP-BWE (2024) :** Lu et al., *Towards High-Quality and Efficient Speech Bandwidth Extension with Parallel Amplitude and Phase Prediction* — [arXiv:2401.06387](https://arxiv.org/abs/2401.06387) | [GitHub](https://github.com/yxlu-0102/AP-BWE)
+* **Vocos (2023) :** Siuzdak, *Closing the gap between time-domain and Fourier-based neural vocoders* — [arXiv:2306.00814](https://arxiv.org/abs/2306.00814) | [GitHub](https://github.com/gemelo-ai/vocos)
+* **LavaSR / Fast Vocos BWE :** [arXiv:2603.07285](https://arxiv.org/pdf/2603.07285) | [GitHub](https://github.com/ysharma3501/LavaSR)
+* **CDPAM (2021) :** Manocha et al., *Contrastive learning for perceptual audio similarity* — [arXiv:2102.05109](https://arxiv.org/abs/2102.05109) | [GitHub](https://github.com/pranaymanocha/PerceptualAudio)
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+### Physique du Support & Traitement Historique
+* Godfrey, A. (1982). *Gramophone Records: Disc Recording and Reproduction*. Focal Press.
+* Read, O., & Welch, W. L. (1976). *From Tin Foil to Stereo: Evolution of the Phonograph*. Howard W. Sams & Co.
+* Roys, H. E. (1953). *Determining the Tracking Capabilities of Phonograph Pickups*. JAES, 1(1), 11–15.
+* Godsill, S. J., & Rayner, P. J. W. (1998). *Digital Audio Restoration: State of the Art and Future Trends*. Springer.
+* Välimäki, V., & González, A. (2016). *Discrete-Time Modeling of Historical Audio Equalization*. IEEE/ACM TASLP, 24(3), 553–565.
+* Tchobanoff, M., Esqueda, F., & Välimäki, V. (2019). *Preamplifier Modeling for Historical Audio Restoration*. JAES, 67(7/8), 536–547.
