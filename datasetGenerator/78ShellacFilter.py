@@ -77,6 +77,7 @@ def Simulate78T(
         snr_db       : Desired SNR in dB for the overlay of the real surface noise
         target_sr    : Target sample rate for the output WAV (default: 44100 Hz)
     """
+
     output_dir = os.path.join(os.path.dirname(__file__), "degradedNoisy")
     os.makedirs(output_dir, exist_ok=True)
     output_wav = os.path.join(output_dir, os.path.basename(input_wav))
@@ -143,7 +144,7 @@ def Simulate78T(
 
 Simulate78T(
     input_wav="DonquixoteDoflamingo.wav",
-    noise_folder=None,
+    noise_folder="/noiseSnippets",
     label=np.random.choice(["RCA", "Columbia", "HMV"]),
     snr_db=np.random.uniform(16.0, 26.0),
     target_sr=44100
