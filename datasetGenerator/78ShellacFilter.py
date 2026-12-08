@@ -61,13 +61,7 @@ def ApplyTriodeSaturation(audio, drive=1.8, bias=0.1):
     return y * (rms_in / rms_out)
 
 
-def Simulate78T(
-    input_wav,
-    noise_folder,
-    label="RCA",
-    snr_db=20.0,
-    target_sr=44100,
-):
+def Simulate78T(input_wav, noise_folder, label="RCA", snr_db=20.0, target_sr=44100,):
     """Apply the physical degradations of a 78T to a clean track, then overlay a real surface noise extracted from an archive at the desired SNR.
 
     Parameters:
