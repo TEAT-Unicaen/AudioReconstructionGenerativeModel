@@ -30,7 +30,7 @@ pip install -r requirements.txt
 Download the dataset for the denoiser :
 
 ```powershell
-#TODO
+TODO
 ```
 
 To train the PyTorch model:
@@ -41,3 +41,21 @@ python train.py
 
 Training writes `checkpoint.pt` and `best_checkpoint.pt` to `experiments\trained_model\`. Run inference with `python inference.py inference.audio="C:\path\to\audio.wav"`.
 
+## 3. Utils
+
+### OperaRecordingDownloader
+
+The downloader uses the `internetarchive` Python library to search Archive.org
+for every entry in `utils\clean_music_metadata.csv`. It saves recordings with
+a matching audio file as 44.1 kHz WAV files under
+`denoiser\dataset\music`; MP3 files are decoded with `miniaudio`. Source and
+item details are recorded in `denoiser\dataset\music\archive_sources.csv`.
+Entries are split deterministically by work into approximately 80% train, 10%
+validation, and 10% test. No license filtering is performed; entries without
+a matching audio file are reported. Existing audio files are kept and never
+overwritten.
+
+```powershell
+python utils\OperaRecordingDownloader.py --dry-run
+python utils\OperaRecordingDownloader.py
+```
