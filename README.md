@@ -27,18 +27,24 @@ Clone Eloi Moliner's `denoising-historical-recordings` repository and download t
 > **Note for Windows Users:** PowerShell aliases `wget` to `Invoke-WebRequest` (which does not save files to disk by default) and lacks the Linux `unzip` command. Use `curl.exe` and `Expand-Archive` instead:
 
 ```powershell
-# 1. Clone the denoiser repository
+# 1. From the root of this repository, move to its parent directory (the folder where you want to clone the denoiser)
+cd ..
+
+# 2. Clone the denoiser repository
 git clone https://github.com/eloimoliner/denoising-historical-recordings.git
 cd denoising-historical-recordings
 
-# 2. Install required Python packages
+# 3. Copy the setup files into the denoiser root, replacing files with the same names
+Copy-Item -Path "..\audio\setupFiles\*" -Destination "." -Recurse -Force
+
+# 4. Install required Python packages
 pip install -r requirements.txt
 pip install soundfile scipy numpy tqdm
 
-# 3. Download the pre-trained weights using curl.exe (-L follows GitHub redirects)
+# 5. Download the pre-trained weights using curl.exe (-L follows GitHub redirects)
 curl.exe -L "https://github.com/eloimoliner/denoising-historical-recordings/releases/download/v0.0/checkpoint.zip" -o checkpoint.zip
 
-# 4. Extract the checkpoint archive into the target directory
+# 6. Extract the checkpoint archive into the target directory
 mkdir -Force .\experiments\trained_model
 Expand-Archive -Path .\checkpoint.zip -DestinationPath .\experiments\trained_model\
 ```
