@@ -1,12 +1,3 @@
-path_music_train: ['dataset\music\train']
-path_music_validation: ['dataset\music\validation']
-path_music_test: ['dataset\music\test']
-
-path_piano_test: ['dataset\music\test\piano']
-path_strings_test: ['dataset\music\test\strings']
-path_orchestra_test: ['dataset\music\test\orchestra']
-path_opera_test: ['dataset\music\test\opera']
-
-path_noise: 'dataset\noise'
-path_recordings: 'dataset\recordings'
-        
+path_music_train: ["dataset\\music\\train"]
+path_music_validation: ["dataset\\music\\validation"]
+path_noise: "dataset\\noise"

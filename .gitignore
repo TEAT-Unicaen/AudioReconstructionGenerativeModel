@@ -27,3 +27,4 @@ htmlcov/
 datasetGenerator/78rpmRawArchives/
 denoiser/dataset/
 denoiser/logs/
+denoiser/outputs/

@@ -144,13 +144,19 @@ class DBlock(nn.Module):
 
 
 class Encoder(nn.Module):
-    def __init__(self, channels, depth, activation, num_tfc):
+    def __init__(
+        self, channels, depth, activation, num_tfc, input_channels=None
+    ):
         super().__init__()
         blocks = []
         for index in range(depth):
             blocks.append(
                 EBlock(
-                    channels[index],
+                    (
+                        input_channels
+                        if index == 0 and input_channels is not None
+                        else channels[index]
+                    ),
                     channels[index],
                     channels[index + 1],
                     activation,
@@ -177,12 +183,12 @@ class Decoder(nn.Module):
             DBlock(
                 channels[index + 1], channels[index], activation, num_tfc
             )
-            for index in reversed(range(depth))
+            for index in range(depth)
         )
 
     def forward(self, x, bridges):
-        for block, bridge in zip(self.blocks, reversed(bridges)):
-            x = block(x, bridge)
+        for index in range(len(self.blocks) - 1, -1, -1):
+            x = self.blocks[index](x, bridges[index])
         return x
 
 
@@ -211,19 +217,26 @@ class UNetStage(nn.Module):
         depth,
         activation,
         num_tfc,
+        encoder_input_channels=None,
     ):
         super().__init__()
         self.initial = nn.Conv2d(input_channels, channels[0], kernel_size=7)
         self.initial_activation = _activation(activation)
-        self.encoder = Encoder(channels, depth, activation, num_tfc)
+        self.encoder = Encoder(
+            channels,
+            depth,
+            activation,
+            num_tfc,
+            input_channels=encoder_input_channels,
+        )
         self.decoder = Decoder(channels, depth, activation, num_tfc)
-        self.output = nn.Conv2d(channels[0], 2, kernel_size=3)
 
-    def forward(self, x):
+    def forward(self, x, extra_features=None):
         x = self.initial_activation(self.initial(_same_symmetric(x, (7, 7))))
+        if extra_features is not None:
+            x = torch.cat((x, extra_features), dim=1)
         x, bridges = self.encoder(x)
-        features = self.decoder(x, bridges)
-        return features, self.output(_same_symmetric(features, (3, 3)))
+        return self.decoder(x, bridges)
 
 
 class MultiStageDenoise(nn.Module):
@@ -252,14 +265,16 @@ class MultiStageDenoise(nn.Module):
             self.activation,
             self.num_tfc,
         )
+        self.final = nn.Conv2d(self.channels[0], 2, kernel_size=3)
         if self.num_stages > 1:
             self.sam = SAM(self.channels[0])
             self.stage2 = UNetStage(
-                encoded_channels + self.channels[0],
+                encoded_channels,
                 self.channels,
                 self.depth,
                 self.activation,
                 self.num_tfc,
+                encoder_input_channels=2 * self.channels[0],
             )
         self.apply(_initialize)
 
@@ -285,14 +300,14 @@ class MultiStageDenoise(nn.Module):
         if x.ndim != 4 or x.shape[1] != 2:
             raise ValueError("Expected spectrogram input with shape [batch, 2, time, frequency]")
         encoded = self._add_frequency_encoding(x)
-        features1, prediction1 = self.stage1(encoded)
+        features1 = self.stage1(encoded)
         if self.num_stages <= 1:
-            return prediction1
+            return self.final(_same_symmetric(features1, (3, 3)))
         guided, prediction1 = self.sam(features1, x)
-        second_input = torch.cat(
-            (encoded, guided if self.use_sam else features1), dim=1
+        features2 = self.stage2(
+            encoded, guided if self.use_sam else features1
         )
-        _, prediction2 = self.stage2(second_input)
+        prediction2 = self.final(_same_symmetric(features2, (3, 3)))
         return prediction2, prediction1
 
 

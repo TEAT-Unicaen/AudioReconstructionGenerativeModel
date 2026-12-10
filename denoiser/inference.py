@@ -22,8 +22,8 @@ def _resolve_checkpoint(experiment_path):
     if not checkpoint.is_file():
         raise FileNotFoundError(
             f"PyTorch checkpoint not found: {checkpoint}. "
-            "The original repository checkpoint is TensorFlow format; "
-            "train a PyTorch checkpoint before running inference."
+            "Convert the original TensorFlow weights first with "
+            "`python convert_tf_checkpoint.py`."
         )
     return checkpoint
 
