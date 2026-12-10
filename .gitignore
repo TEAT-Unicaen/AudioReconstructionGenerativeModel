@@ -24,8 +24,7 @@ htmlcov/
 .env
 
 # Project related
-datasetGenerator/78rpmRawArchives/
-datasetGenerator/noiseSnippets/
+datasetGenerator/
 denoiser/dataset/
 denoiser/logs/
 denoiser/outputs/
