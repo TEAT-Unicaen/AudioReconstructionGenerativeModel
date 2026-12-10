@@ -1,16 +1,11 @@
 """Download the clean recordings listed in clean_music_metadata.csv."""
 
-import argparse
 import csv
 import math
 import os
-import random
 import re
 import sys
 import tempfile
-import time
-import urllib.parse
-from collections import defaultdict
 from pathlib import Path
 
 import internetarchive
@@ -19,15 +14,15 @@ import numpy as np
 import requests
 import soundfile as sf
 from scipy.signal import resample_poly
+from tqdm import tqdm
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_CSV = SCRIPT_DIR / "clean_music_metadata.csv"
 DEFAULT_OUTPUT = SCRIPT_DIR.parent / "denoiser" / "dataset" / "music"
-SPLIT_RATIOS = {"train": 0.8, "validation": 0.1, "test": 0.1}
+SPLITS = ("train", "validation", "test")
 SAMPLE_RATE = 44100
 AUDIO_SUFFIXES = {".wav", ".flac", ".ogg", ".oga", ".aiff", ".aif", ".mp3"}
-REQUEST_DELAY_SECONDS = 0.15
 
 
 def _search_items(recording, archive_session):
@@ -47,10 +42,10 @@ def _search_items(recording, archive_session):
                 query,
                 fields=["identifier", "title"],
                 params={"rows": 30},
+                request_kwargs={"timeout": 30},
                 max_retries=3,
             )
         )
-        time.sleep(REQUEST_DELAY_SECONDS)
         if items:
             return items
     return []
@@ -75,7 +70,6 @@ def _audio_files(item_identifier, metadata_cache, archive_session):
             archive_session=archive_session,
             request_kwargs={"timeout": 30},
         )
-        time.sleep(REQUEST_DELAY_SECONDS)
     item = metadata_cache[item_identifier]
     metadata = item.metadata
     for archive_file in item.get_files():
@@ -98,8 +92,18 @@ def _audio_files(item_identifier, metadata_cache, archive_session):
 def _find_recording(recording, items, metadata_cache, archive_session):
     expected_duration = float(recording["seconds"])
     candidates = []
+    valid_items = []
+    for item in items:
+        if not isinstance(item, dict) or not item.get("identifier"):
+            print(
+                "  Résultat Archive.org ignoré : champ identifier absent",
+                file=sys.stderr,
+            )
+            continue
+        valid_items.append(item)
+
     items = sorted(
-        items,
+        valid_items,
         key=lambda item: max(
             _text_similarity(recording["movement"], item.get("title", "")),
             _text_similarity(recording["composition"], item.get("title", "")) * 0.5,
@@ -126,11 +130,9 @@ def _find_recording(recording, items, metadata_cache, archive_session):
                     (
                         title_score * 2 + duration_score,
                         item["identifier"],
-                        name,
                         archive_file,
                     )
                 )
-                time.sleep(REQUEST_DELAY_SECONDS)
         except (requests.RequestException, OSError, RuntimeError) as error:
             print(
                 f"  Metadata indisponible pour {item.get('identifier', '?')}: {error}",
@@ -140,10 +142,10 @@ def _find_recording(recording, items, metadata_cache, archive_session):
     if not candidates:
         return None
     candidates.sort(key=lambda candidate: candidate[0], reverse=True)
-    score, identifier, name, archive_file = candidates[0]
+    score, identifier, archive_file = candidates[0]
     if score < 0.5:
         return None
-    return identifier, name, archive_file
+    return identifier, archive_file
 
 
 def _download_audio(archive_file, destination):
@@ -197,7 +199,14 @@ def _download_audio(archive_file, destination):
 
 
 def _read_recordings(csv_path):
-    required = {"id", "composer", "composition", "movement", "seconds"}
+    required = {
+        "id",
+        "composer",
+        "composition",
+        "movement",
+        "seconds",
+        "split",
+    }
     with csv_path.open(encoding="utf-8-sig", newline="") as csv_file:
         reader = csv.DictReader(csv_file)
         missing = required - set(reader.fieldnames or [])
@@ -214,6 +223,13 @@ def _read_recordings(csv_path):
             raise ValueError(f"Duplicate recording id: {recording_id}")
         seen_ids.add(recording_id)
         recording["id"] = recording_id
+        split = recording["split"].strip()
+        if split not in SPLITS:
+            raise ValueError(
+                f"Invalid split for recording {recording_id}: {split!r}; "
+                f"expected one of {', '.join(SPLITS)}"
+            )
+        recording["split"] = split
         try:
             if float(recording["seconds"]) <= 0:
                 raise ValueError
@@ -225,167 +241,76 @@ def _read_recordings(csv_path):
     return recordings
 
 
-def _read_manifest(manifest_path):
-    if not manifest_path.is_file():
-        return {}
-    with manifest_path.open(encoding="utf-8", newline="") as manifest_file:
-        return {
-            row["id"]: row
-            for row in csv.DictReader(manifest_file)
-            if row.get("id")
-        }
-
-
-def _write_manifest(manifest_path, entries):
-    fields = (
-        "id",
-        "split",
-        "archive_identifier",
-        "archive_filename",
-        "archive_url",
-        "title",
-        "creator",
-    )
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        encoding="utf-8",
-        newline="",
-        dir=manifest_path.parent,
-        suffix=".csv",
-        delete=False,
-    ) as temporary:
-        temporary_path = Path(temporary.name)
-        writer = csv.DictWriter(temporary, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(
-            {field: entry.get(field, "") for field in fields}
-            for entry in (entries[key] for key in sorted(entries))
-        )
-    try:
-        os.replace(temporary_path, manifest_path)
-    finally:
-        temporary_path.unlink(missing_ok=True)
-
-
-def _assign_splits(recordings, seed):
-    grouped = defaultdict(list)
-    for recording in recordings:
-        key = (
-            recording.get("source", "").strip(),
-            recording["composer"].strip(),
-            recording["composition"].strip(),
-            recording.get("catalog_name", "").strip(),
-        )
-        grouped[key].append(recording)
-
-    groups = list(grouped.values())
-    random.Random(seed).shuffle(groups)
-    groups.sort(key=len, reverse=True)
-
-    targets = {
-        split: len(recordings) * ratio for split, ratio in SPLIT_RATIOS.items()
-    }
-    counts = dict.fromkeys(SPLIT_RATIOS, 0)
-    assignments = {}
-    for group in groups:
-        best_split = min(
-            SPLIT_RATIOS,
-            key=lambda split: sum(
-                (counts[name] + (len(group) if name == split else 0) - targets[name])
-                ** 2
-                for name in SPLIT_RATIOS
-            ),
-        )
-        counts[best_split] += len(group)
-        for recording in group:
-            assignments[recording["id"]] = best_split
-    return assignments
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--csv", type=Path, default=DEFAULT_CSV)
-    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="show the deterministic split sizes without contacting Internet Archive",
-    )
-    args = parser.parse_args()
-
-    recordings = _read_recordings(args.csv)
-    assignments = _assign_splits(recordings, args.seed)
+    recordings = _read_recordings(DEFAULT_CSV)
     split_counts = {
-        split: sum(assignments[row["id"]] == split for row in recordings)
-        for split in SPLIT_RATIOS
+        split: sum(row["split"] == split for row in recordings)
+        for split in SPLITS
     }
     print(
-        f"{len(recordings)} morceaux répartis : "
+        f"Répartition du CSV ({len(recordings)} morceaux) : "
         + ", ".join(f"{split}={count}" for split, count in split_counts.items())
     )
-    if args.dry_run:
-        return
 
-    args.output.mkdir(parents=True, exist_ok=True)
-    manifest_path = args.output / "archive_sources.csv"
-    manifest = _read_manifest(manifest_path)
+    DEFAULT_OUTPUT.mkdir(parents=True, exist_ok=True)
     failures = []
     metadata_cache = {}
     archive_session = internetarchive.get_session()
-    for index, recording in enumerate(recordings, start=1):
-        split = assignments[recording["id"]]
-        destination = args.output / split / f"{recording['id']}.wav"
-        if destination.exists():
-            if not destination.is_file():
-                failures.append(
-                    f"{recording['id']}: destination exists and is not a file: "
-                    f"{destination}"
-                )
-            else:
-                print(
-                    f"[{index}/{len(recordings)}] Déjà présent, conservé : "
-                    f"{destination.name}"
-                )
-            continue
-
-        print(
-            f"[{index}/{len(recordings)}] Recherche : "
-            f"{recording['composer']} — {recording['movement']}"
-        )
-        try:
-            items = _search_items(recording, archive_session)
-            match = _find_recording(
-                recording, items, metadata_cache, archive_session
-            )
-            if match is None:
-                failures.append(
-                    f"{recording['id']}: aucun fichier audio correspondant "
-                    f"à {recording['movement']!r}"
-                )
+    with tqdm(
+        total=len(recordings),
+        desc="Internet Archive",
+        unit="morceau",
+        dynamic_ncols=True,
+        maxinterval=2,
+    ) as progress:
+        for recording in recordings:
+            recording_id = recording["id"]
+            split = recording["split"]
+            destination = DEFAULT_OUTPUT / split / f"{recording_id}.wav"
+            if destination.exists():
+                if not destination.is_file():
+                    failures.append(
+                        f"{recording_id}: destination exists and is not a file: "
+                        f"{destination}"
+                    )
+                else:
+                    progress.set_postfix_str(
+                        f"{recording_id}: déjà présent", refresh=True
+                    )
+                progress.update(1)
                 continue
-            identifier, filename, archive_file = match
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            _download_audio(archive_file, destination)
-            item_identifier = urllib.parse.quote(identifier, safe="")
-            manifest[recording["id"]] = {
-                "id": recording["id"],
-                "split": split,
-                "archive_identifier": identifier,
-                "archive_filename": filename,
-                "archive_url": f"https://archive.org/details/{item_identifier}",
-                "title": metadata_cache[identifier].metadata.get("title", ""),
-                "creator": metadata_cache[identifier].metadata.get("creator", ""),
-            }
-            _write_manifest(manifest_path, manifest)
-            print(f"  Téléchargé : {destination}")
-        except (
-            requests.RequestException,
-            miniaudio.MiniaudioError,
-            OSError,
-            RuntimeError,
-        ) as error:
-            failures.append(f"{recording['id']}: {error}")
+
+            progress.set_postfix_str(f"{recording_id}: recherche", refresh=True)
+            try:
+                items = _search_items(recording, archive_session)
+                progress.set_postfix_str(
+                    f"{recording_id}: analyse de {len(items)} résultats",
+                    refresh=True,
+                )
+                match = _find_recording(
+                    recording, items, metadata_cache, archive_session
+                )
+                if match is None:
+                    failures.append(
+                        f"{recording_id}: aucun fichier audio correspondant "
+                        f"à {recording['movement']!r}"
+                    )
+                    continue
+                identifier, archive_file = match
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                progress.set_postfix_str(
+                    f"{recording_id}: téléchargement", refresh=True
+                )
+                _download_audio(archive_file, destination)
+            except (
+                requests.RequestException,
+                miniaudio.MiniaudioError,
+                OSError,
+                RuntimeError,
+            ) as error:
+                failures.append(f"{recording_id}: {error}")
+            finally:
+                progress.update(1)
 
     if failures:
         print(

@@ -39,23 +39,45 @@ To train the PyTorch model:
 python train.py
 ```
 
-Training writes `checkpoint.pt` and `best_checkpoint.pt` to `experiments\trained_model\`. Run inference with `python inference.py inference.audio="C:\path\to\audio.wav"`.
+Training streams validation clips instead of loading the whole validation set into
+RAM. The training shuffle buffer is allocated per worker; if memory is still
+tight, reduce it and the worker count, for example:
+
+```powershell
+python train.py num_workers=0 buffer_size=8
+```
+
+Training writes or replaces `checkpoint.pt` and `best_checkpoint.pt` in
+`experiments\trained_model\`. TensorBoard logs are kept under `logs\tensorboard`
+in a new timestamped folder for each run, so old run logs can accumulate. Run
+inference with `python inference.py inference.audio="C:\path\to\audio.wav"`.
 
 ## 3. Utils
+
+### Dataset CSV generation
+
+Generate or refresh the noise metadata CSV required by the denoiser dataset
+loader. The script scans `denoiser\dataset\noise`, groups audio segments by
+recording, chooses the longest segment, and assigns deterministic
+train/validation/test splits. During training, noise files with a different
+sample rate are resampled to the configured rate.
+
+```powershell
+python utils\GenerateDatasetCsv.py
+```
 
 ### OperaRecordingDownloader
 
 The downloader uses the `internetarchive` Python library to search Archive.org
 for every entry in `utils\clean_music_metadata.csv`. It saves recordings with
 a matching audio file as 44.1 kHz WAV files under
-`denoiser\dataset\music`; MP3 files are decoded with `miniaudio`. Source and
-item details are recorded in `denoiser\dataset\music\archive_sources.csv`.
-Entries are split deterministically by work into approximately 80% train, 10%
-validation, and 10% test. No license filtering is performed; entries without
-a matching audio file are reported. Existing audio files are kept and never
-overwritten.
+`denoiser\dataset\music`; MP3 files are decoded with `miniaudio`. The CSV's
+`split` column is used as-is (`train`, `validation`, or `test`). No license
+filtering is performed; entries without a matching audio file are reported.
+Existing audio files are kept and never overwritten. A progress bar shows the
+current recording. Network requests have timeouts, and failed recordings are
+reported after the rest have been processed.
 
 ```powershell
-python utils\OperaRecordingDownloader.py --dry-run
 python utils\OperaRecordingDownloader.py
 ```
