@@ -18,7 +18,7 @@ from tqdm import tqdm
 
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-DEFAULT_CSV = SCRIPT_DIR / "clean_music_metadata.csv"
+DEFAULT_CSV = SCRIPT_DIR / "src" / "csv" / "clean_music_metadata.csv"
 DEFAULT_OUTPUT = SCRIPT_DIR.parent / "denoiser" / "dataset" / "music"
 SPLITS = ("train", "validation", "test")
 SAMPLE_RATE = 44100
