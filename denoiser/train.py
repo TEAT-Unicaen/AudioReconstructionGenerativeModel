@@ -33,6 +33,12 @@ def _checkpoint_payload(model, optimizer, epoch, best_validation_loss):
 
 def run(args):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if device.type == "cuda":
+        logger.info(
+            "Training on %s (%s)", device, torch.cuda.get_device_name(device)
+        )
+    else:
+        logger.info("Training on CPU (CUDA unavailable)")
     if int(args.steps_per_epoch) < 1:
         raise ValueError("steps_per_epoch must be a positive integer")
     experiment_dir = _project_path(args.path_experiment)

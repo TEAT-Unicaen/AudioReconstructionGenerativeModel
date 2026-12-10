@@ -26,3 +26,4 @@ htmlcov/
 # Project related
 datasetGenerator/78rpmRawArchives/
 denoiser/dataset/
+denoiser/logs/

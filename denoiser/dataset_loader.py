@@ -1,14 +1,16 @@
 import ast
-
-import random
+import glob
 import os
+import random
+from math import gcd
+
 import numpy as np
 import soundfile as sf
 import pandas as pd
-import glob
 from tqdm import tqdm
 import torch
 from torch.utils.data import IterableDataset, TensorDataset, get_worker_info
+from scipy.signal import resample_poly
 
 #generator function. It reads the csv file with pandas and loads the largest audio segments from each recording. If extend=False, it will only read the segments with length>length_seg, trim them and yield them with no further processing. Otherwise, if the segment length is inferior, it will extend the length using concatenative synthesis.
 def __noise_sample_generator(info_file,fs, length_seq, split):
@@ -30,7 +32,14 @@ def __noise_sample_generator(info_file,fs, length_seq, split):
             else:
                 num=np.random.randint(0,len(segments))
                 loaded_data, Fs=sf.read(os.path.join(head,load_data_split["recording"].loc[i],segments[num]))
-            assert fs == Fs, "wrong sampling rate"
+            if Fs != fs:
+                divisor = gcd(fs, Fs)
+                loaded_data = resample_poly(
+                    loaded_data,
+                    fs // divisor,
+                    Fs // divisor,
+                    axis=0,
+                )
 
             yield __extend_sample_by_repeating(loaded_data,fs,length_seq)
 

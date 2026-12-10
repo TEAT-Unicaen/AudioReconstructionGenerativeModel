@@ -39,18 +39,7 @@ To train the PyTorch model:
 python train.py
 ```
 
-Training streams validation clips instead of loading the whole validation set into
-RAM. The training shuffle buffer is allocated per worker; if memory is still
-tight, reduce it and the worker count, for example:
-
-```powershell
-python train.py num_workers=0 buffer_size=8
-```
-
-Training writes or replaces `checkpoint.pt` and `best_checkpoint.pt` in
-`experiments\trained_model\`. TensorBoard logs are kept under `logs\tensorboard`
-in a new timestamped folder for each run, so old run logs can accumulate. Run
-inference with `python inference.py inference.audio="C:\path\to\audio.wav"`.
+Training writes `checkpoint.pt` and `best_checkpoint.pt` to `experiments\trained_model\`. Run inference with `python inference.py inference.audio="C:\path\to\audio.wav"`.
 
 ## 3. Utils
 
