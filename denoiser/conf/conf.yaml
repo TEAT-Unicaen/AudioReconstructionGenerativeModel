@@ -30,6 +30,9 @@ stft:
 
 inference:
   audio: null
+  output_dir: null
+  save_noisy_input: true
+  save_residual: true
 
 unet:
   activation: "elu"

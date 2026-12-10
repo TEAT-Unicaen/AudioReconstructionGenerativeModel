@@ -14,7 +14,21 @@ Because paired clean/degraded historical recordings do not exist in sufficient q
 
 ---
 
-## 2. Environment Setup & Denoiser Training
+## 2. Dataset generation
+
+Run denoiser inference on every audio file in `datasetGenerator\degradedNoisy`.
+The denoised WAV files are written to `datasetOutput`. Noisy-input and residual
+files are optional and, when requested, are written into separate subfolders:
+
+```powershell
+python audio\DatasetPipeline.py
+```
+
+Add `--save-noisy-input`, `--save-residual`, or both to include those files.
+
+---
+
+## 3. Environment Setup & Denoiser Training
 
 ### Prerequisites
 * Python 3.9+
@@ -41,7 +55,7 @@ python train.py
 
 Training writes `checkpoint.pt` and `best_checkpoint.pt` to `experiments\trained_model\`. Run inference with `python inference.py inference.audio="C:\path\to\audio.wav"`.
 
-## 3. Utils
+## 4. Utils
 
 ### Dataset CSV generation
 

@@ -115,10 +115,29 @@ def run(args):
     residual = (residual / weights).astype(np.float32)
 
     output_rate = int(args.fs)
-    base = audio_path.with_suffix("")
-    sf.write(str(base) + "_noisy_input.wav", audio, output_rate)
-    sf.write(str(base) + "_denoised.wav", denoised, output_rate)
-    sf.write(str(base) + "_residual.wav", residual, output_rate)
+    output_dir = args.inference.output_dir
+    if output_dir is None:
+        output_dir = audio_path.parent
+    else:
+        output_dir = Path(str(output_dir)).expanduser()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    sf.write(str(output_dir / f"{audio_path.stem}_denoised.wav"), denoised, output_rate)
+    if args.inference.save_noisy_input:
+        noisy_input_dir = output_dir / "noisy_input"
+        noisy_input_dir.mkdir(parents=True, exist_ok=True)
+        sf.write(
+            str(noisy_input_dir / f"{audio_path.stem}_noisy_input.wav"),
+            audio,
+            output_rate,
+        )
+    if args.inference.save_residual:
+        residual_dir = output_dir / "residual"
+        residual_dir.mkdir(parents=True, exist_ok=True)
+        sf.write(
+            str(residual_dir / f"{audio_path.stem}_residual.wav"),
+            residual,
+            output_rate,
+        )
 
 
 @hydra.main(version_base=None, config_path="conf", config_name="conf")

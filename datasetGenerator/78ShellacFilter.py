@@ -152,11 +152,13 @@ def Simulate78T(input_wav, noise_folder, label="RCA", snr_db=20.0, target_sr=441
     snr_info = f", SNR={snr_db:.1f} dB" if noise_folder else ""
     print(f"File ready for the denoiser ({sr} Hz{snr_info}) : {output_wav}")
 
-
-Simulate78T(
-    input_wav="DonquixoteDoflamingo.wav",
-    noise_folder="/noiseSnippets",
-    label=np.random.choice(["RCA", "Columbia", "HMV"]),
-    snr_db=np.random.uniform(16.0, 26.0),
-    target_sr=44100
-)
+if __name__ == "__main__":
+    for file in glob.glob(os.path.join(os.path.dirname(__file__), "modernSongs", "*.wav")):
+        print(f"Processing file: {file} ...")
+        Simulate78T(
+            input_wav=file,
+            noise_folder=os.path.join(os.path.dirname(__file__), "noiseSnippets"),
+            label=np.random.choice(["RCA", "Columbia", "HMV"]),
+            snr_db=np.random.uniform(16.0, 26.0),
+            target_sr=44100
+        )
