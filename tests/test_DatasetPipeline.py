@@ -1,17 +1,36 @@
 import tempfile
-import sys
 import unittest
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from DatasetPipeline import AssignValidationTracks, WriteAlignedTarget
+from audio_pipeline.audio_io import AUDIO_EXTENSIONS, GetAudioFiles
+from audio_pipeline.dataset_pipeline import AssignValidationTracks, WriteAlignedTarget
 
 
 class DatasetPipelineTests(unittest.TestCase):
+    def test_AudioFileDiscoveryUsesConfiguredExtensions(self):
+        with tempfile.TemporaryDirectory() as tempDirectory:
+            root = Path(tempDirectory)
+            expectedExtensions = {
+                ".flac",
+                ".wav",
+                ".aiff",
+                ".aif",
+            }
+            for extension in expectedExtensions:
+                (root / f"track{extension}").touch()
+            for name in ("notes.txt", "track.mp3"):
+                (root / name).touch()
+
+            audioFiles = GetAudioFiles(root, AUDIO_EXTENSIONS)
+
+            self.assertEqual(
+                {path.suffix for path in audioFiles},
+                expectedExtensions,
+            )
+
     def test_ValidationSplitIsDeterministicAndTrackLevel(self):
         root = Path("synthetic")
         tracks = [root / f"track_{index}.wav" for index in range(100)]

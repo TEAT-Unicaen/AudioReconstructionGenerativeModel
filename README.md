@@ -6,9 +6,9 @@ This repository contains the data preprocessing, synthetic degradation, and nois
 
 ## 1. Pipeline Overview & Methodology
 
-Because paired clean/degraded historical recordings do not exist in sufficient quantities, we rely on a **synthetic-to-real data generation strategy**:
+Because paired clean/degraded historical recordings do not exist in sufficient quantities because nobody was recording a second version of the audio with a SHURE SM7B in 1930, we rely on a **synthetic-to-real data generation strategy**:
 
-1. **Physical 78 RPM simulation (`78ShellacFilter.py`)**: Applies historical recording degradations to clean modern tracks and overlays real surface noise.
+1. **Physical 78 RPM simulation (`audio_pipeline.shellac_filter`)**: Applies historical recording degradations to clean modern tracks and overlays real surface noise.
 2. **Denoiser inference**: Processes synthetic and real recordings with the provided PyTorch checkpoint; the denoiser is not retrained in this project.
 3. **Semi-supervised dataset preparation**: Creates aligned synthetic pairs and denoised unpaired real recordings for the downstream restoration model.
 
@@ -23,15 +23,21 @@ folders and writes its outputs to `data\intermediate\modern_degraded_noisy`.
 The pretrained denoiser checkpoint is kept at
 `denoiser\experiments\trained_model\checkpoint.pt`.
 
+From the `audio` project root, install the package and its runtime dependencies:
+
 ```powershell
-python 78ShellacFilter.py
+python -m pip install -r requirements.txt
+```
+
+```powershell
+python -m audio_pipeline.shellac_filter
 ```
 
 Prepare the semi-supervised dataset by running denoiser inference on the
 synthetic degraded tracks and real recordings:
 
 ```powershell
-python DatasetPipeline.py
+python -m audio_pipeline.dataset_pipeline
 ```
 
 The resulting tree is `data\ready_for_training`: denoised synthetic tracks and
