@@ -23,10 +23,17 @@ folders and writes its outputs to `data\intermediate\modern_degraded_noisy`.
 The pretrained denoiser checkpoint is kept at
 `denoiser\experiments\trained_model\checkpoint.pt`.
 
-From the `audio` project root, install the package and its runtime dependencies:
+Install the package and its runtime dependencies. From inside `audio/`:
 
 ```powershell
 python -m pip install -r requirements.txt
+```
+
+If your terminal is in the parent folder that contains `audio/`, install it
+using the project path instead:
+
+```powershell
+python -m pip install -e .\audio
 ```
 
 ```powershell
@@ -57,11 +64,7 @@ count.
 * PyTorch
 * `numpy`, `scipy`, `soundfile`, `hydra-core`, `tqdm`
 
-Install the inference dependencies:
-
-```powershell
-pip install -r requirements.txt
-```
+The installation above includes the inference dependencies.
 
 The inference script load the existing checkpoint and does not train or update
 weights. Run inference on one file with:
@@ -79,5 +82,10 @@ and TensorFlow, so we advise to use a separate environment:
 python -m venv .venv-convert
 .\.venv-convert\Scripts\Activate.ps1
 pip install -r requirements-convert.txt
-python denoiser\convert_tf_checkpoint.py
+python denoiser\convert_tf_checkpoint.py --source-repo "C:\path\to\denoising-historical-recordings"
 ```
+
+`--source-repo` is required and must point to the root of the original
+TensorFlow repository. The checkpoint prefix defaults to
+`<source-repo>\experiments\trained_model\checkpoint`; use `--source-checkpoint`
+to select another one.

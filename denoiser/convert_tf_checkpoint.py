@@ -199,6 +199,17 @@ def _check_output_parity(
 def convert(
     source_checkpoint, output_path, source_repo, config_path, verification_audio
 ):
+    if not (source_repo / "unet.py").is_file():
+        raise FileNotFoundError(
+            f"Original TensorFlow model not found: {source_repo / 'unet.py'}"
+        )
+    if not config_path.is_file():
+        raise FileNotFoundError(f"Model configuration not found: {config_path}")
+    if not Path(str(source_checkpoint) + ".index").is_file():
+        raise FileNotFoundError(
+            f"TensorFlow checkpoint index not found: {source_checkpoint}.index"
+        )
+
     try:
         tf = importlib.import_module("tensorflow")
     except ImportError as exc:
@@ -206,17 +217,6 @@ def convert(
             "TensorFlow is required only for this one-time conversion. "
             "Install the TensorFlow version used by the source project, then retry."
         ) from exc
-
-    if not Path(str(source_checkpoint) + ".index").is_file():
-        raise FileNotFoundError(
-            f"TensorFlow checkpoint index not found: {source_checkpoint}.index"
-        )
-    if not config_path.is_file():
-        raise FileNotFoundError(f"Model configuration not found: {config_path}")
-    if not (source_repo / "unet.py").is_file():
-        raise FileNotFoundError(
-            f"Original TensorFlow model not found: {source_repo / 'unet.py'}"
-        )
 
     source_model, args, config = _load_tensorflow_model(
         source_repo, config_path, source_checkpoint, tf
@@ -247,17 +247,17 @@ def convert(
 
 
 def main():
-    project_root = Path(__file__).resolve().parents[2]
     denoiser_root = Path(__file__).resolve().parent
-    source_repo = project_root / "denoising-historical-recordings"
     parser = argparse.ArgumentParser(
         description="Convert the original TensorFlow checkpoint to PyTorch."
     )
     parser.add_argument(
         "--source-checkpoint",
         type=Path,
-        default=source_repo / "experiments" / "trained_model" / "checkpoint",
-        help="TensorFlow checkpoint prefix (without .index or .data suffix).",
+        help=(
+            "TensorFlow checkpoint prefix (without .index or .data suffix); "
+            "defaults to <source-repo>/experiments/trained_model/checkpoint."
+        ),
     )
     parser.add_argument(
         "--output",
@@ -271,8 +271,8 @@ def main():
     parser.add_argument(
         "--source-repo",
         type=Path,
-        default=source_repo,
-        help="Path to the original TensorFlow repository.",
+        required=True,
+        help="Path to the original TensorFlow repository root containing unet.py.",
     )
     parser.add_argument(
         "--config",
@@ -286,11 +286,23 @@ def main():
         help="Audio file used to compare TensorFlow and PyTorch outputs.",
     )
     args = parser.parse_args()
+    source_repo = args.source_repo.expanduser().resolve()
+    if not (source_repo / "unet.py").is_file():
+        parser.error(
+            f"--source-repo must point to the original repository root "
+            f"containing unet.py: {source_repo}"
+        )
+
+    source_checkpoint = (
+        args.source_checkpoint.expanduser().resolve()
+        if args.source_checkpoint
+        else source_repo / "experiments" / "trained_model" / "checkpoint"
+    )
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     convert(
-        args.source_checkpoint.expanduser().resolve(),
+        source_checkpoint,
         args.output.expanduser().resolve(),
-        args.source_repo.expanduser().resolve(),
+        source_repo,
         args.config.expanduser().resolve(),
         (
             args.verification_audio.expanduser().resolve()
