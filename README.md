@@ -55,6 +55,20 @@ split is deterministic, uses complete tracks (not chunks), and defaults to
 Clean targets are converted to the denoiser output sample rate and exact frame
 count.
 
+CSV manifests are generated automatically at the end of dataset preparation.
+To regenerate them without rerunning denoiser inference:
+
+```powershell
+python -m audio_pipeline.generate_dataset_csv
+```
+
+The manifests are written to `data\ready_for_training`. `train_paired` and
+`val_paired` contain paths relative to that directory, with columns
+`chemin_X_synth`, `chemin_Y_target`, and `label_78t`; `label_78t` is `1` for
+these simulated 78 rpm tracks. `train_unpaired` contains the relative
+`chemin_X_real` paths. The generator rejects missing paired counterparts and
+any track shared between the paired train and validation splits.
+
 ---
 
 ## 3. Denoiser inference

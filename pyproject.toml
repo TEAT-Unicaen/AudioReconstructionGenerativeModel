@@ -19,6 +19,7 @@ dependencies = [
 [project.scripts]
 shellac-filter = "audio_pipeline.shellac_filter:Main"
 prepare-audio-dataset = "audio_pipeline.dataset_pipeline:main"
+generate-dataset-manifests = "audio_pipeline.generate_dataset_csv:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

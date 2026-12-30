@@ -11,8 +11,10 @@ import soundfile as sf
 
 if __package__:
     from .audio_io import AUDIO_EXTENSIONS, GetAudioFiles, ResampleAudio, ToMono
+    from .generate_dataset_csv import GenerateManifests
 else:
     from audio_io import AUDIO_EXTENSIONS, GetAudioFiles, ResampleAudio, ToMono # type: ignore[import]
+    from generate_dataset_csv import GenerateManifests # type: ignore[import]
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -186,6 +188,7 @@ def main(arguments=None):
     try:
         PrepareSynthetic(parsedArgs.validation_fraction)
         PrepareReal()
+        GenerateManifests(READY_DIR)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Dataset preparation failed: {error}", file=sys.stderr)
         return 1
