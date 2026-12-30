@@ -64,40 +64,14 @@ weights. Run inference on one file with:
 python denoiser\inference.py inference.audio="C:\path\to\audio.wav"
 ```
 
-To train the PyTorch model:
+The TensorFlow-to-PyTorch conversion is optional and only needed if the
+pretrained `checkpoint.pt` must be rebuilt from the original TensorFlow
+checkpoint. It needs the original `denoising-historical-recordings` repository
+and TensorFlow, so we advise to use a separate environment:
 
 ```powershell
-python train.py
-```
-
-Training writes `checkpoint.pt` and `best_checkpoint.pt` to `experiments\trained_model\`. Run inference with `python inference.py inference.audio="C:\path\to\audio.wav"`.
-
-## 4. Utils
-
-### Dataset CSV generation
-
-Generate or refresh the noise metadata CSV required by the denoiser dataset
-loader. The script scans `denoiser\dataset\noise`, groups audio segments by
-recording, chooses the longest segment, and assigns deterministic
-train/validation/test splits. During training, noise files with a different
-sample rate are resampled to the configured rate.
-
-```powershell
-python utils\GenerateDatasetCsv.py
-```
-
-### OperaRecordingDownloader
-
-The downloader uses the `internetarchive` Python library to search Archive.org
-for every entry in `utils\clean_music_metadata.csv`. It saves recordings with
-a matching audio file as 44.1 kHz WAV files under
-`denoiser\dataset\music`; MP3 files are decoded with `miniaudio`. The CSV's
-`split` column is used as-is (`train`, `validation`, or `test`). No license
-filtering is performed; entries without a matching audio file are reported.
-Existing audio files are kept and never overwritten. A progress bar shows the
-current recording. Network requests have timeouts, and failed recordings are
-reported after the rest have been processed.
-
-```powershell
-python utils\OperaRecordingDownloader.py
+python -m venv .venv-convert
+.\.venv-convert\Scripts\Activate.ps1
+pip install -r requirements-convert.txt
+python denoiser\convert_tf_checkpoint.py
 ```

@@ -1,0 +1,6 @@
+# Optional, one-time TensorFlow checkpoint conversion environment.
+numpy>=1.22,<1.24
+PyYAML>=6.0
+soundfile>=0.12
+tensorflow==2.12.1
+torch>=2.2
