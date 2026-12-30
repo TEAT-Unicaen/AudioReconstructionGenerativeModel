@@ -16,15 +16,30 @@ Because paired clean/degraded historical recordings do not exist in sufficient q
 
 ## 2. Dataset generation
 
-Run denoiser inference on every audio file in `datasetGenerator\degradedNoisy`.
-The denoised WAV files are written to `datasetOutput`. Noisy-input and residual
-files are optional and, when requested, are written into separate subfolders:
+Place clean modern tracks in `data\raw\modern_clean`, real 78 rpm recordings in
+`data\raw\real_78rpm`, and isolated surface-noise excerpts in
+`data\intermediate\noise_bank`. The 78 rpm simulation reads the first and third
+folders and writes its outputs to `data\intermediate\modern_degraded_noisy`.
+The denoiser's separate training corpus remains under `denoiser\dataset`.
 
 ```powershell
-python audio\DatasetPipeline.py
+python 78ShellacFilter.py
 ```
 
-Add `--save-noisy-input`, `--save-residual`, or both to include those files.
+Prepare the semi-supervised dataset by running denoiser inference on the
+synthetic degraded tracks and real recordings:
+
+```powershell
+python DatasetPipeline.py
+```
+
+The resulting tree is `data\ready_for_training`: denoised synthetic tracks and
+their matching clean targets are stored in `paired_train` or `paired_val`, and
+denoised real recordings are stored in `unpaired_real\X_real`. The validation
+split is deterministic, uses complete tracks (not chunks), and defaults to
+15 percent. The exact percentage is constrained by the number of whole tracks.
+Clean targets are converted to the denoiser output sample rate and exact frame
+count.
 
 ---
 

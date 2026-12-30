@@ -1,8 +1,17 @@
 import glob
 import os
+from pathlib import Path
+
 import numpy as np
 import soundfile as sf
 from scipy import signal
+
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+DATA_ROOT = PROJECT_ROOT / "data"
+MODERN_CLEAN_DIR = DATA_ROOT / "raw" / "modern_clean"
+NOISE_DIR = DATA_ROOT / "intermediate" / "noise_bank"
+DEGRADED_DIR = DATA_ROOT / "intermediate" / "modern_degraded_noisy"
 
 
 def LoadAndApplyRealNoise(noise_folder, target_length, target_sr):
@@ -78,7 +87,7 @@ def ApplyTriodeSaturation(audio, drive=1.8, bias=0.1):
     return y * (rms_in / rms_out)
 
 
-def Simulate78T(input_wav, noise_folder, label="RCA", snr_db=20.0, target_sr=44100,):
+def Simulate78T(input_wav, noise_folder, label="RCA", snr_db=20.0, target_sr=44100, output_wav=None,):
     """Apply the physical degradations of a 78T to a clean track, then overlay a real surface noise extracted from an archive at the desired SNR.
 
     Parameters:
@@ -89,9 +98,9 @@ def Simulate78T(input_wav, noise_folder, label="RCA", snr_db=20.0, target_sr=441
         target_sr    : Target sample rate for the output WAV (default: 44100 Hz)
     """
 
-    output_dir = os.path.join(os.path.dirname(__file__), "degradedNoisy")
-    os.makedirs(output_dir, exist_ok=True)
-    output_wav = os.path.join(output_dir, os.path.basename(input_wav))
+    if output_wav is None:
+        output_wav = os.path.join(DEGRADED_DIR, os.path.basename(input_wav))
+    os.makedirs(os.path.dirname(output_wav), exist_ok=True)
     audio, sr = sf.read(input_wav)
 
     # Convert to mono
@@ -153,12 +162,16 @@ def Simulate78T(input_wav, noise_folder, label="RCA", snr_db=20.0, target_sr=441
     print(f"File ready for the denoiser ({sr} Hz{snr_info}) : {output_wav}")
 
 if __name__ == "__main__":
-    for file in glob.glob(os.path.join(os.path.dirname(__file__), "modernSongs", "*.wav")):
+    for file in sorted(MODERN_CLEAN_DIR.rglob("*")):
+        if not file.is_file() or file.suffix.lower() not in {".wav",".flac",".ogg",".aiff",".aif",}:
+            continue
         print(f"Processing file: {file} ...")
+        relative_path = file.relative_to(MODERN_CLEAN_DIR).with_suffix(".wav")
         Simulate78T(
             input_wav=file,
-            noise_folder=os.path.join(os.path.dirname(__file__), "noiseSnippets"),
+            noise_folder=NOISE_DIR,
             label=np.random.choice(["RCA", "Columbia", "HMV"]),
             snr_db=np.random.uniform(16.0, 26.0),
-            target_sr=44100
+            target_sr=44100,
+            output_wav=DEGRADED_DIR / relative_path,
         )

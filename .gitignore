@@ -23,9 +23,27 @@ htmlcov/
 # Environment variables
 .env
 
-# Project related
-datasetGenerator/
-datasetOutput/
+# Denoiser related
 denoiser/dataset/
 denoiser/logs/
 denoiser/outputs/
+
+# Audio data (keep the requested directory structure in git)
+/data/raw/modern_clean/*
+!/data/raw/modern_clean/.gitkeep
+/data/raw/real_78rpm/*
+!/data/raw/real_78rpm/.gitkeep
+/data/intermediate/noise_bank/*
+!/data/intermediate/noise_bank/.gitkeep
+/data/intermediate/modern_degraded_noisy/*
+!/data/intermediate/modern_degraded_noisy/.gitkeep
+/data/ready_for_training/paired_train/X_synth/*
+!/data/ready_for_training/paired_train/X_synth/.gitkeep
+/data/ready_for_training/paired_train/Y_target/*
+!/data/ready_for_training/paired_train/Y_target/.gitkeep
+/data/ready_for_training/paired_val/X_synth/*
+!/data/ready_for_training/paired_val/X_synth/.gitkeep
+/data/ready_for_training/paired_val/Y_target/*
+!/data/ready_for_training/paired_val/Y_target/.gitkeep
+/data/ready_for_training/unpaired_real/X_real/*
+!/data/ready_for_training/unpaired_real/X_real/.gitkeep
