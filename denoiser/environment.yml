@@ -1,4 +1,4 @@
-name: historical_denoiser
+name: historical_denoiser_inference
 channels:
   - pytorch
   - conda-forge
@@ -7,8 +7,6 @@ dependencies:
   - pytorch>=2.2
   - hydra-core>=1.3
   - numpy>=1.24
-  - pandas>=2.0
   - scipy>=1.10
   - soundfile>=0.12
-  - tensorboard>=2.14
   - tqdm>=4.66

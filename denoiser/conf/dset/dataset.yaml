@@ -1,3 +1,0 @@
-path_music_train: ["dataset\\music\\train"]
-path_music_validation: ["dataset\\music\\validation"]
-path_noise: "dataset\\noise"

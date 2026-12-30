@@ -1,28 +1,9 @@
 defaults:
-  - dset: dataset
   - _self_
 
 path_experiment: "experiments/trained_model"
-tensorboard_logs: "logs/tensorboard"
 
 fs: 44100
-seg_len_s_train: 5
-buffer_size: 1000
-use_tensorboard: true
-num_workers: 10
-
-checkpoint: true
-continue_from: ""
-continue_best: false
-
-lr: 1e-4
-variable_lr: true
-beta1: 0.5
-beta2: 0.9
-
-epochs: 73
-batch_size: 16
-steps_per_epoch: 1000
 
 stft:
   win_size: 2048

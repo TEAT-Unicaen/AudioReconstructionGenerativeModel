@@ -12,7 +12,7 @@ from DatasetPipeline import _validation_tracks, _write_aligned_target
 
 
 class DatasetPipelineTests(unittest.TestCase):
-    def test_validation_split_is_deterministic_and_track_level(self):
+    def test_ValidationSplitIsDeterministicAndTrackLevel(self):
         root = Path("synthetic")
         tracks = [root / f"track_{index}.wav" for index in range(100)]
 
@@ -23,7 +23,7 @@ class DatasetPipelineTests(unittest.TestCase):
         self.assertEqual(sum(split == "validation" for split in first.values()), 15)
         self.assertEqual(set(first), set(tracks))
 
-    def test_clean_target_matches_denoised_rate_and_frame_count(self):
+    def test_CleanTargetMatchesDenoisedRateAndFrameCount(self):
         with tempfile.TemporaryDirectory() as temporary_dir:
             root = Path(temporary_dir)
             clean_path = root / "clean.wav"

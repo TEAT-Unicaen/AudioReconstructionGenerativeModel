@@ -8,9 +8,9 @@ This repository contains the data preprocessing, synthetic degradation, and nois
 
 Because paired clean/degraded historical recordings do not exist in sufficient quantities, we rely on a **synthetic-to-real data generation strategy**:
 
-1. **Physical 78 RPM Simulation (`78SchellacFilter.py`)**: Applies historical acoustic/electrical recording degradations (wow & flutter, triode saturation, pre-RIAA turnover EQ, microphone notch, and high-frequency roll-off) to modern uncompressed tracks (*MUSDB18-HQ*), then overlays the extracted real surface noise at a controlled Signal-to-Noise Ratio (SNR).
-2. **Pre-Denoising (`denoising-historical-recordings` converted to Pytorch)**: Passes both the synthetically degraded tracks and real 78 RPM archives through the same PyTorch U-Net denoiser. This eliminates the domain gap by ensuring the downstream Bandwidth Extension (BWE) model always receives consistent post-denoiser spectral artifacts and residual noise floors.
-3. TODO
+1. **Physical 78 RPM simulation (`78ShellacFilter.py`)**: Applies historical recording degradations to clean modern tracks and overlays real surface noise.
+2. **Denoiser inference**: Processes synthetic and real recordings with the provided PyTorch checkpoint; the denoiser is not retrained in this project.
+3. **Semi-supervised dataset preparation**: Creates aligned synthetic pairs and denoised unpaired real recordings for the downstream restoration model.
 
 ---
 
@@ -20,7 +20,8 @@ Place clean modern tracks in `data\raw\modern_clean`, real 78 rpm recordings in
 `data\raw\real_78rpm`, and isolated surface-noise excerpts in
 `data\intermediate\noise_bank`. The 78 rpm simulation reads the first and third
 folders and writes its outputs to `data\intermediate\modern_degraded_noisy`.
-The denoiser's separate training corpus remains under `denoiser\dataset`.
+The pretrained denoiser checkpoint is kept at
+`denoiser\experiments\trained_model\checkpoint.pt`.
 
 ```powershell
 python 78ShellacFilter.py
@@ -43,23 +44,24 @@ count.
 
 ---
 
-## 3. Environment Setup & Denoiser Training
+## 3. Denoiser inference
 
 ### Prerequisites
 * Python 3.9+
-* PyTorch (with CUDA support recommended)
-* Audio libraries: `numpy`, `scipy`, `soundfile`, `tqdm`
+* PyTorch
+* `numpy`, `scipy`, `soundfile`, `hydra-core`, `tqdm`
 
-Install the dependencies :
+Install the inference dependencies:
 
 ```powershell
 pip install -r requirements.txt
 ```
 
-Download the dataset for the denoiser :
+The inference script load the existing checkpoint and does not train or update
+weights. Run inference on one file with:
 
 ```powershell
-TODO
+python denoiser\inference.py inference.audio="C:\path\to\audio.wav"
 ```
 
 To train the PyTorch model:

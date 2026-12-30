@@ -22,7 +22,7 @@ def _resolve_checkpoint(experiment_path):
     if not checkpoint.is_file():
         raise FileNotFoundError(
             f"PyTorch checkpoint not found: {checkpoint}. "
-            "Convert the original TensorFlow weights first with "
+            "Convert the original TensorFlow weights from Eloi Moliner's `denoising-historical-recordings` project first with "
             "`python convert_tf_checkpoint.py`."
         )
     return checkpoint
