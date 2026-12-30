@@ -50,3 +50,6 @@ denoiser/outputs/
 
 #Ignore manifest csv files
 /data/ready_for_training/*.csv
+
+#Checkpoints
+/outputs/apbwe_restorer/checkpoints/*
