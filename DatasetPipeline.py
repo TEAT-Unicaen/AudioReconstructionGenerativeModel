@@ -23,7 +23,7 @@ AUDIO_EXTENSIONS = {".flac", ".wav", ".mp3", ".ogg", ".oga", ".aiff", ".aif"}
 VALIDATION_SEED = 42
 
 
-def _audio_files(root):
+def GetAudioFiles(root):
     """Recursively find all audio files under the given root directory, filtering by supported extensions."""
     return sorted(
         path
@@ -32,111 +32,111 @@ def _audio_files(root):
     )
 
 
-def _relative_key(path, root):
+def GetRelativeKey(path, root):
     """Generate a relative key for the given path with respect to the root directory, normalized for case and without file extension."""
     return path.relative_to(root).with_suffix("").as_posix().casefold()
 
 
-def _clean_targets():
+def GetCleanTargets():
     """Load clean target audio files from the modern_clean directory, ensuring unique keys for each target."""
-    targets = {}
-    for path in _audio_files(MODERN_CLEAN_DIR):
-        key = _relative_key(path, MODERN_CLEAN_DIR)
-        if key in targets:
+    cleanTargets = {}
+    for path in GetAudioFiles(MODERN_CLEAN_DIR):
+        key = GetRelativeKey(path, MODERN_CLEAN_DIR)
+        if key in cleanTargets:
             raise ValueError(f"More than one clean target matches {key!r}")
-        targets[key] = path
-    return targets
+        cleanTargets[key] = path
+    return cleanTargets
 
 
-def _validation_tracks(paths, root, validation_fraction):
-    """Determine which tracks should be used for validation based on a hash of their relative paths, ensuring the fract of validation tracks is in the specified range."""
-    if not 0.10 <= validation_fraction <= 0.15:
+def AssignValidationTracks(paths, root, validationFraction):
+    """Split tracks for validation deterministically based on their relative paths."""
+    if not 0.10 <= validationFraction <= 0.15:
         raise ValueError("--validation-fraction must be between 0.10 and 0.15")
 
     ordered = sorted(
         paths,
         key=lambda path: hashlib.sha256(
-            f"{VALIDATION_SEED}:{_relative_key(path, root)}".encode("utf-8")
+            f"{VALIDATION_SEED}:{GetRelativeKey(path, root)}".encode("utf-8")
         ).digest(),
     )
     if not ordered:
         return {}
-    track_count = len(ordered)
-    validation_count = min(
-        range(track_count + 1),
+    trackCount = len(ordered)
+    validationCount = min(
+        range(trackCount + 1),
         key=lambda count: (
-            max(0.10 - count / track_count, count / track_count - 0.15, 0.0),
-            abs(count / track_count - validation_fraction),
+            max(0.10 - count / trackCount, count / trackCount - 0.15, 0.0),
+            abs(count / trackCount - validationFraction),
             count,
         ),
     )
-    validation = set(ordered[:validation_count])
+    validation = set(ordered[:validationCount])
     return {
         path: "validation" if path in validation else "train"
         for path in paths
     }
 
 
-def _run_inference(input_path, output_path):
+def RunInference(inputPath, outputPath):
     """Run the denoiser inference script on the given input audio file, saving the output to the specified path."""
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    outputPath.parent.mkdir(parents=True, exist_ok=True)
     command = [
         sys.executable,
         str(INFERENCE_SCRIPT),
-        f'inference.audio="{input_path.as_posix()}"',
-        f'inference.output_dir="{output_path.parent.as_posix()}"',
+        f'inference.audio="{inputPath.as_posix()}"',
+        f'inference.output_dir="{outputPath.parent.as_posix()}"',
         "inference.save_noisy_input=false",
         "inference.save_residual=false",
     ]
     subprocess.run(command, cwd=INFERENCE_SCRIPT.parent, check=True)
-    denoised_path = output_path.parent / f"{input_path.stem}_denoised.wav"
-    if not denoised_path.is_file():
+    denoisedPath = outputPath.parent / f"{inputPath.stem}_denoised.wav"
+    if not denoisedPath.is_file():
         raise FileNotFoundError(
-            f"Denoiser did not create its expected output: {denoised_path}"
+            f"Denoiser did not create its expected output: {denoisedPath}"
         )
-    denoised_path.replace(output_path)
+    denoisedPath.replace(outputPath)
 
 
-def _write_aligned_target(clean_path, denoised_path, target_path):
+def WriteAlignedTarget(cleanPath, denoisedPath, targetPath):
     """Align the clean target audio with the denoised audio, resampling and trimming/padding as necessary, and write the result to the target path."""
-    clean, source_rate = sf.read(clean_path, dtype="float32")
+    clean, sourceRate = sf.read(cleanPath, dtype="float32")
     if clean.ndim > 1:
         clean = np.mean(clean, axis=1)
     if len(clean) == 0:
-        raise ValueError(f"Clean target is empty: {clean_path}")
+        raise ValueError(f"Clean target is empty: {cleanPath}")
 
-    denoised_info = sf.info(denoised_path)
-    target_rate = denoised_info.samplerate
-    if source_rate != target_rate:
-        divisor = math.gcd(source_rate, target_rate)
+    denoisedInfo = sf.info(denoisedPath)
+    targetRate = denoisedInfo.samplerate
+    if sourceRate != targetRate:
+        divisor = math.gcd(sourceRate, targetRate)
         clean = signal.resample_poly(
             clean,
-            target_rate // divisor,
-            source_rate // divisor,
+            targetRate // divisor,
+            sourceRate // divisor,
         )
-    target_frames = denoised_info.frames
-    if len(clean) < target_frames:
-        clean = np.pad(clean, (0, target_frames - len(clean)))
+    targetFrames = denoisedInfo.frames
+    if len(clean) < targetFrames:
+        clean = np.pad(clean, (0, targetFrames - len(clean)))
     else:
-        clean = clean[:target_frames]
+        clean = clean[:targetFrames]
 
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    sf.write(target_path, clean, target_rate, subtype="PCM_24")
+    targetPath.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(targetPath, clean, targetRate, subtype="PCM_24")
 
 
-def _prepare_synthetic(validation_fraction):
+def PrepareSynthetic(validationFraction):
     """Prepare synthetic degraded audio and corresponding clean targets for training and validation, ensuring alignment and saving to the ready directory."""
-    clean_targets = _clean_targets()
-    degraded_files = _audio_files(SYNTHETIC_DEGRADED_DIR)
-    if not degraded_files:
+    cleanTargets = GetCleanTargets()
+    degradedFiles = GetAudioFiles(SYNTHETIC_DEGRADED_DIR)
+    if not degradedFiles:
         raise FileNotFoundError(
             f"No synthetic degraded audio found under {SYNTHETIC_DEGRADED_DIR}"
         )
 
     missing = [
         path
-        for path in degraded_files
-        if _relative_key(path, SYNTHETIC_DEGRADED_DIR) not in clean_targets
+        for path in degradedFiles
+        if GetRelativeKey(path, SYNTHETIC_DEGRADED_DIR) not in cleanTargets
     ]
     if missing:
         names = ", ".join(str(path) for path in missing[:5])
@@ -145,59 +145,60 @@ def _prepare_synthetic(validation_fraction):
             f"{names}"
         )
 
-    splits = _validation_tracks(
-        degraded_files, SYNTHETIC_DEGRADED_DIR, validation_fraction
+    splits = AssignValidationTracks(
+        degradedFiles, SYNTHETIC_DEGRADED_DIR, validationFraction
     )
-    for degraded_path in degraded_files:
-        relative = degraded_path.relative_to(SYNTHETIC_DEGRADED_DIR)
-        split = splits[degraded_path]
-        x_path = (
+    for degradedPath in degradedFiles:
+        relative = degradedPath.relative_to(SYNTHETIC_DEGRADED_DIR)
+        split = splits[degradedPath]
+        xPath = (
             READY_DIR
             / f"paired_{split}"
             / "X_synth"
             / relative.with_suffix(".wav")
         )
-        y_path = (
+        yPath = (
             READY_DIR
             / f"paired_{split}"
             / "Y_target"
             / relative.with_suffix(".wav")
         )
-        _run_inference(degraded_path, x_path)
-        _write_aligned_target(
-            clean_targets[_relative_key(degraded_path, SYNTHETIC_DEGRADED_DIR)],
-            x_path,
-            y_path,
+        RunInference(degradedPath, xPath)
+        WriteAlignedTarget(
+            cleanTargets[GetRelativeKey(degradedPath, SYNTHETIC_DEGRADED_DIR)],
+            xPath,
+            yPath,
         )
 
 
-def _prepare_real():
+def PrepareReal():
     """Prepare real 78 rpm audio for inference, saving the denoised output to the ready directory."""
-    real_files = _audio_files(REAL_78RPM_DIR)
-    if not real_files:
+    realFiles = GetAudioFiles(REAL_78RPM_DIR)
+    if not realFiles:
         raise FileNotFoundError(f"No real 78 rpm audio found under {REAL_78RPM_DIR}")
 
-    for real_path in real_files:
-        relative = real_path.relative_to(REAL_78RPM_DIR)
-        output_path = (
+    for realPath in realFiles:
+        relative = realPath.relative_to(REAL_78RPM_DIR)
+        outputPath = (
             READY_DIR / "unpaired_real" / "X_real" / relative.with_suffix(".wav")
         )
-        _run_inference(real_path, output_path)
+        RunInference(realPath, outputPath)
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+def Main(arguments=None):
+    argumentParser = argparse.ArgumentParser(description=__doc__)
+    argumentParser.add_argument(
         "--validation-fraction",
+        dest="validationFraction",
         type=float,
         default=0.15,
         help="Fraction of complete synthetic tracks held out for validation (0.10-0.15)",
     )
-    args = parser.parse_args(argv)
+    parsedArgs = argumentParser.parse_args(arguments)
 
     try:
-        _prepare_synthetic(args.validation_fraction)
-        _prepare_real()
+        PrepareSynthetic(parsedArgs.validationFraction)
+        PrepareReal()
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Dataset preparation failed: {error}", file=sys.stderr)
         return 1
@@ -205,4 +206,4 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(Main())

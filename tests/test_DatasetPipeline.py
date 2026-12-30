@@ -8,7 +8,7 @@ import soundfile as sf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from DatasetPipeline import _validation_tracks, _write_aligned_target
+from DatasetPipeline import AssignValidationTracks, WriteAlignedTarget
 
 
 class DatasetPipelineTests(unittest.TestCase):
@@ -16,29 +16,29 @@ class DatasetPipelineTests(unittest.TestCase):
         root = Path("synthetic")
         tracks = [root / f"track_{index}.wav" for index in range(100)]
 
-        first = _validation_tracks(tracks, root, 0.15)
-        second = _validation_tracks(tracks, root, 0.15)
+        first = AssignValidationTracks(tracks, root, 0.15)
+        second = AssignValidationTracks(tracks, root, 0.15)
 
         self.assertEqual(first, second)
         self.assertEqual(sum(split == "validation" for split in first.values()), 15)
         self.assertEqual(set(first), set(tracks))
 
     def test_CleanTargetMatchesDenoisedRateAndFrameCount(self):
-        with tempfile.TemporaryDirectory() as temporary_dir:
-            root = Path(temporary_dir)
-            clean_path = root / "clean.wav"
-            denoised_path = root / "denoised.wav"
-            target_path = root / "target.wav"
+        with tempfile.TemporaryDirectory() as temporaryDir:
+            root = Path(temporaryDir)
+            cleanPath = root / "clean.wav"
+            denoisedPath = root / "denoised.wav"
+            targetPath = root / "target.wav"
             clean = np.zeros((48000, 2), dtype=np.float32)
-            sf.write(clean_path, clean, 48000)
-            sf.write(denoised_path, np.zeros(44100), 44100)
+            sf.write(cleanPath, clean, 48000)
+            sf.write(denoisedPath, np.zeros(44100), 44100)
 
-            _write_aligned_target(clean_path, denoised_path, target_path)
+            WriteAlignedTarget(cleanPath, denoisedPath, targetPath)
 
-            target_info = sf.info(target_path)
-            self.assertEqual(target_info.samplerate, 44100)
-            self.assertEqual(target_info.frames, 44100)
-            self.assertEqual(target_info.channels, 1)
+            targetInfo = sf.info(targetPath)
+            self.assertEqual(targetInfo.samplerate, 44100)
+            self.assertEqual(targetInfo.frames, 44100)
+            self.assertEqual(targetInfo.channels, 1)
 
 
 if __name__ == "__main__":
