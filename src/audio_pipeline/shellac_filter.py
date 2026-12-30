@@ -5,13 +5,15 @@ import numpy as np
 import soundfile as sf
 from scipy import signal
 
-from .audio_io import (
-    AUDIO_EXTENSIONS,
-    GetAudioFiles,
-    ResampleAudio,
-    ToMono,
-)
-
+if __package__:
+    from .audio_io import (
+        AUDIO_EXTENSIONS,
+        GetAudioFiles,
+        ResampleAudio,
+        ToMono,
+    )
+else:
+    from audio_io import AUDIO_EXTENSIONS, GetAudioFiles, ResampleAudio, ToMono # type: ignore[import]
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_ROOT = PROJECT_ROOT / "data"
@@ -151,11 +153,11 @@ def Simulate78T(
     bassCutSos = signal.butter(
         2, turnover, btype="highpass", fs=sampleRate, output="sos"
     )
-    audio = 0.25 * audio + 0.75 * signal.sosfilt(bassCutSos, audio)
+    audio = 0.25 * audio + 0.75 * signal.sosfilt(bassCutSos, audio) # type: ignore[operator]
 
     # 2khz - 4khz notch filter of the old microphone
     notchNumerator, notchDenominator = signal.iirpeak(2800, Q=1.5, fs=sampleRate)
-    audio = audio - 0.5 * signal.lfilter(notchNumerator, notchDenominator, audio)
+    audio = audio - 0.5 * signal.lfilter(notchNumerator, notchDenominator, audio) # type: ignore[operator]
 
     # Attenuation of zone 3.5khz-7.2khz (low-pass filter) + cutoff at 7.2khz
     severeLowPassSos = signal.butter(
@@ -166,7 +168,7 @@ def Simulate78T(
     )
     audio = 0.85 * signal.sosfilt(
         severeLowPassSos, audio
-    ) + 0.15 * signal.sosfilt(brickwallLowPassSos, audio)
+    ) + 0.15 * signal.sosfilt(brickwallLowPassSos, audio) # type: ignore[operator]
 
     # Overlay real surface noise at the desired SNR
     if noiseFolder:

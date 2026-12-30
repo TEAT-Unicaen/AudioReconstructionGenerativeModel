@@ -9,7 +9,10 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from .audio_io import AUDIO_EXTENSIONS, GetAudioFiles, ResampleAudio, ToMono
+if __package__:
+    from .audio_io import AUDIO_EXTENSIONS, GetAudioFiles, ResampleAudio, ToMono
+else:
+    from audio_io import AUDIO_EXTENSIONS, GetAudioFiles, ResampleAudio, ToMono # type: ignore[import]
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
