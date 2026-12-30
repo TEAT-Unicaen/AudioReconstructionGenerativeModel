@@ -47,3 +47,6 @@ denoiser/outputs/
 !/data/ready_for_training/paired_val/Y_target/.gitkeep
 /data/ready_for_training/unpaired_real/X_real/*
 !/data/ready_for_training/unpaired_real/X_real/.gitkeep
+
+#Ignore manifest csv files
+/data/ready_for_training/*.csv
